@@ -41,6 +41,27 @@ def _agent_words(call: NCall) -> int:
     """Real word tokens the agent spoke across all agent turns (the gradeability signal for CIP-577)."""
     return sum(len(re.findall(r"\w+", t.text)) for t in call.turns if t.role == "agent")
 
+# The seeded Auto Fail category and its items (ciap-api db-migrations/add_auto_fail_category.sql) are matched by id, so renaming the
+# category in Settings can't turn its items into ordinary weight-0 checks. A tenant's own category named "AUTO FAIL ..." still counts.
+AUTO_FAIL_CATEGORY_ID = "cat-auto-fail"
+# Auto-fail items answered by the fixed rule (rules.check_auto_fail) instead of a model question: the row always agrees with the score,
+# costs no model call, and can't zero a call the rule found clean.
+RULE_AUTO_FAIL_ITEMS = {"item-profanity-abuse"}
+
+
+def _is_auto_fail_category(name: Any, category_id: Any) -> bool:
+    return category_id == AUTO_FAIL_CATEGORY_ID or "auto fail" in str(name or "").lower()
+
+
+def _category_ids(criteria_data: Dict[str, Any]) -> Dict[str, Any]:
+    """{item name key: its category's id} (None when the criteria carry no ids, e.g. tests and older callers)."""
+    out: Dict[str, Any] = {}
+    for cat in (criteria_data or {}).get("categories", []) or []:
+        for item in cat.get("line_items", []) or []:
+            if isinstance(item, dict):
+                out.setdefault(scoring.name_key(item.get("name")), cat.get("category_id"))
+    return out
+
 
 def _v2_transcript(call: NCall) -> List[Dict[str, Any]]:
     """The normalised call in the shape the v2 window builders read: agent and customer turns only, question marks restored."""
@@ -169,6 +190,9 @@ def evaluate_v3(transcript_data, criteria_data: Dict[str, Any], tenant_id: str =
     cat_of = {scoring.name_key(i.get("name")): cat for cat, i in items}
     item_of = {scoring.name_key(i.get("name")): i for _, i in items}
     wanted = set(item_of)
+    cat_id_of = _category_ids(criteria_data)
+    af_cat = {k: _is_auto_fail_category(cat_of[k], cat_id_of.get(k)) for k in item_of}
+    rule_af = {k for k in wanted if item_of[k].get("line_item_id") in RULE_AUTO_FAIL_ITEMS}
     ratings: Dict[str, Dict[str, Any]] = {}
 
     for key, fn in RULE_ITEMS.items():
@@ -176,10 +200,13 @@ def evaluate_v3(transcript_data, criteria_data: Dict[str, Any], tenant_id: str =
             ratings[key] = fn(call)
 
     is_af, af_reason, af_turn = rules.check_auto_fail(call)
+    for k in rule_af:
+        ratings[k] = {"name": item_of[k].get("name"), "rating": "FAIL" if is_af else "PASS", "score": 0 if is_af else 100,
+                      "coaching": af_reason or "", "evidence": [af_turn] if is_af and af_turn is not None else []}
 
     budget = _Budget()
     want_model = wanted & MODEL_ITEMS
-    custom = [k for k in wanted if k not in RULE_ITEMS and k not in MODEL_ITEMS]
+    custom = [k for k in wanted if k not in RULE_ITEMS and k not in MODEL_ITEMS and k not in rule_af]
 
     if is_af:
         # ponytail: short-circuit model inference when call is auto-failed; final score is 0.0 anyway
@@ -196,7 +223,7 @@ def evaluate_v3(transcript_data, criteria_data: Dict[str, Any], tenant_id: str =
         contexts = {"agent": (inp.batch_agent_only if inp else ""), "end": (inp.resolved if inp else ""), "full": (inp.batch_full if inp else "")}
         for k in custom:
             item = item_of[k]
-            check = de.LAYA_CHECKS[LEGACY_ITEMS[k]] if k in LEGACY_ITEMS else _custom_check(item, "auto fail" in cat_of[k].lower())
+            check = de.LAYA_CHECKS[LEGACY_ITEMS[k]] if k in LEGACY_ITEMS else _custom_check(item, af_cat[k])
             scope = "full" if k in LEGACY_ITEMS else item.get("scope", "agent")
             text = contexts.get(scope, contexts["agent"])
             budget.rows += 1

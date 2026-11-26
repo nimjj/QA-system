@@ -165,6 +165,56 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.asked, [])                                  # custom items bypass the built-in check keys
         self.assertEqual(next(e for e in r["scorecard"] if e["name"] == "Offered a callback")["rating"], "PASS")
 
+    # ---- the seeded Auto Fail category (ciap-api add_auto_fail_category.sql)
+    def auto_fail_criteria(self, cat_name="Auto Fail Category", extra=()):
+        crit = criteria(["Branding and Survey Check", "Verified customer"], soft=("Branding and Survey Check",))
+        items = [{"line_item_id": "item-profanity-abuse", "name": "Profanity or Abusive Language",
+                  "description": "Agent used profanity, insults, threats, or abusive language.", "deduction_value": 100}, *extra]
+        crit["categories"].append({"category_id": "cat-auto-fail", "name": cat_name, "category_weight": 0.0, "line_items": items})
+        crit["category_weights"][cat_name] = 0.0
+        return crit
+
+    def profanity_row(self, r):
+        return next(e for e in r["scorecard"] if e["name"] == "Profanity or Abusive Language")
+
+    def test_profanity_item_follows_the_rule_on_a_clean_call_without_asking_the_model(self):
+        r = self.run_call(crit=self.auto_fail_criteria())
+        self.assertEqual(self.profanity_row(r)["rating"], "PASS")
+        self.assertFalse(r["is_auto_fail"])
+        self.assertEqual(r["final_score"], 100.0)
+        self.assertEqual(self.asked_p, [])                                # no model question for the rule-backed item
+        self.assertEqual(r["meta"]["model_rows"], 0)
+
+    def test_profanity_item_fails_and_zeroes_the_call_when_the_rule_fires(self):
+        bad = [dict(t) for t in CALL]
+        bad[4]["text"] = "Shut up and listen. What colour are the lights"
+        r = self.run_call(bad, self.auto_fail_criteria())
+        row = self.profanity_row(r)
+        self.assertEqual(row["rating"], "FAIL")
+        self.assertIn("shut up", row["coaching"])
+        self.assertEqual(row.get("evidence_turns"), [4])
+        self.assertTrue(r["is_auto_fail"])
+        self.assertEqual(r["final_score"], 0.0)
+        summary = next(c for c in r["category_summary"] if c["category"] == "Auto Fail Category")
+        self.assertEqual((summary["passed"], summary["total"]), (0, 1))
+
+    def test_a_negated_insult_stays_clean_even_if_a_model_would_say_violation(self):
+        ok = [dict(t) for t in CALL]
+        ok[4]["text"] = "That's not a stupid question at all. Can you confirm your PIN"
+        self.p_yes = 0.99                                                  # a model asked "does the agent violate this?" would say yes
+        r = self.run_call(ok, self.auto_fail_criteria())
+        self.assertEqual(self.profanity_row(r)["rating"], "PASS")
+        self.assertFalse(r["is_auto_fail"])
+
+    def test_auto_fail_category_is_matched_by_id_after_a_rename(self):
+        extra = ({"line_item_id": "item-custom-x", "name": "Shared a password", "description": "", "deduction_value": 100},)
+        self.p_yes = 0.9                                                   # model: yes, the agent violated it
+        r = self.run_call(crit=self.auto_fail_criteria(cat_name="Critical Errors", extra=extra))
+        row = next(e for e in r["scorecard"] if e["name"] == "Shared a password")
+        self.assertEqual(row["rating"], "FAIL")                            # asked as a violation, not "did the agent do this"
+        self.assertTrue(r["is_auto_fail"])
+        self.assertEqual(r["final_score"], 0.0)
+
     def test_evidence_points_to_the_callers_own_turn_numbers(self):
         r = self.run_call()
         v = next(e for e in r["scorecard"] if e["name"] == "Verified customer")
