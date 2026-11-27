@@ -237,8 +237,8 @@ def evaluate_v3(transcript_data, criteria_data: Dict[str, Any], tenant_id: str =
                 ratings[k].update(rating="FAIL", coaching=_NOT_GRADEABLE_COACHING,
                                   note=f"not gradeable: agent spoke {agent_words} words (min {grade_min})")
 
-    for k, item in item_of.items():                                   # tenant-defined auto-fail items (category named "AUTO FAIL ...")
-        if "auto fail" in cat_of[k].lower() and ratings.get(k, {}).get("rating") == "FAIL" and not is_af:
+    for k, item in item_of.items():                                   # auto-fail items: the seeded category or one named "AUTO FAIL ..."
+        if af_cat[k] and ratings.get(k, {}).get("rating") == "FAIL" and not is_af:
             is_af, af_reason = True, f"Auto-Fail Triggered by Scorecard: {item.get('name')}"
 
     _, final = scoring.score(list(ratings.values()), criteria_data, is_auto_fail=is_af)
