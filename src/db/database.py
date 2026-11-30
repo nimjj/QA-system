@@ -264,8 +264,11 @@ def get_active_criteria_for_evaluation(tenant_id: str) -> Dict[str, Any]:
     active_weights = {}
 
     for cat in raw.get("categories", []):
+        # line_item_id and category_id must survive: v3 answers the seeded Profanity item with the word rule and finds the
+        # Auto Fail category by these ids. Dropping them sent Profanity to a model question that zeroed clean calls (prod, Nov 2026).
         active_items = [
             {
+                "line_item_id": item.get("line_item_id"),
                 "name": item["name"],
                 "description": item.get("description", ""),
                 "deduction_value": item.get("deduction_value", 10)
@@ -275,6 +278,7 @@ def get_active_criteria_for_evaluation(tenant_id: str) -> Dict[str, Any]:
         ]
         if active_items:
             active_categories.append({
+                "category_id": cat.get("category_id"),
                 "name": cat["name"],
                 "line_items": active_items
             })

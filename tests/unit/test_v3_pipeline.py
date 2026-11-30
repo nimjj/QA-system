@@ -215,6 +215,58 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(r["is_auto_fail"])
         self.assertEqual(r["final_score"], 0.0)
 
+    # ---- prod bug (tenant 208, Nov 2026): the DB loader dropped the ids, so Profanity went to a model question and zeroed clean calls
+    PROD_CALLS = {
+        "1796016357.311": [("Agent", "Hello? Hello?"), ("Customer", "Hello!"), ("Agent", "Go into transit."),
+                           ("Customer", "Don't waste your time. Be smart.")],
+        "1795600317.91": [("Agent", "Hello!"), ("Customer", "Yeah"), ("Customer", "I want to cancel my order."),
+                          ("Customer", "Cancel my order."), ("Customer", "Thank you for watching!"), ("Customer", "Okay"), ("Customer", "Meow.")],
+        "1795773004.179": [("Agent", "Hello"), ("Agent", "P.A.R.T."), ("Agent", "Thank you."), ("Agent", "You aren't trusting me!"),
+                           ("Agent", "You are frustrating me."), ("Agent", "Don't do such a disappointment thing."), ("Agent", "Bye-bye.")],
+        "1795956981.295": [("Agent", "You"), ("Agent", "Hello!"), ("Agent", "I'm so disappointed in you."), ("Agent", "Disappointed. Frustrated."),
+                           ("Agent", "Bye."), ("Agent", "I'm so bad at being a champ."), ("Agent", "Bye."), ("Agent", "Bye.")],
+    }
+
+    def loaded_from_db(self, crit):
+        """The criteria exactly as /api/evaluate gets them: through database.get_active_criteria_for_evaluation."""
+        from src.db import database
+        raw = {"tenant_id": "208", "category_weights": crit["category_weights"],
+               "categories": [dict(c, line_items=[dict(i, is_active=True) for i in c["line_items"]]) for c in crit["categories"]]}
+        with mock.patch.object(database, "get_tenant_criteria", return_value=raw):
+            return database.get_active_criteria_for_evaluation("208")
+
+    def test_the_db_loader_keeps_the_ids_the_auto_fail_rule_needs(self):
+        loaded = self.loaded_from_db(self.auto_fail_criteria())
+        af = next(c for c in loaded["categories"] if c["name"] == "Auto Fail Category")
+        self.assertEqual(af["category_id"], "cat-auto-fail")
+        self.assertEqual(af["line_items"][0]["line_item_id"], "item-profanity-abuse")
+
+    def test_prod_calls_without_profanity_never_auto_fail_even_if_a_model_would_say_violation(self):
+        crit = self.loaded_from_db(self.auto_fail_criteria())
+        self.p_yes = 0.99                                                  # a model asked "does the agent violate this?" says yes
+        for call_id, lines in self.PROD_CALLS.items():
+            self.asked_p.clear()
+            transcript = [{"speaker": s, "text": t, "start_time_sec": i * 5} for i, (s, t) in enumerate(lines)]
+            if not any(s == "Customer" for s, _ in lines):
+                transcript.append({"speaker": "Customer", "text": "Okay.", "start_time_sec": 99})
+            r = self.run_call(transcript, crit)
+            self.assertEqual(self.profanity_row(r)["rating"], "PASS", call_id)
+            self.assertFalse(r["is_auto_fail"], call_id)
+            self.assertNotIn("custom_agent", self.asked_p, call_id)       # answered by the word rule, not a model question
+
+    def test_profanity_from_the_db_loader_counts_only_the_agents_words(self):
+        crit = self.loaded_from_db(self.auto_fail_criteria())
+        agent = [dict(t) for t in CALL]
+        agent[4]["text"] = "Shut up, you idiot. Can you confirm your PIN"
+        r = self.run_call(agent, crit)
+        self.assertTrue(r["is_auto_fail"])
+        self.assertEqual(r["final_score"], 0.0)
+        customer = [dict(t) for t in CALL]
+        customer[5]["text"] = "Shut up, you idiot. It is 1234"
+        r = self.run_call(customer, crit)
+        self.assertEqual(self.profanity_row(r)["rating"], "PASS")
+        self.assertFalse(r["is_auto_fail"])
+
     def test_evidence_points_to_the_callers_own_turn_numbers(self):
         r = self.run_call()
         v = next(e for e in r["scorecard"] if e["name"] == "Verified customer")
