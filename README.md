@@ -35,7 +35,7 @@ python -m venv .venv && source .venv/bin/activate       # Windows: .venv\Scripts
 pip install -r requirements.txt
 cp .env.example .env                                    # Windows: copy .env.example .env
 # in .env set:  LAYA_FLOW=v3   and   LAYA_CHECKPOINT=models/final-softce-3
-python main.py                                          # http://localhost:8006  (Swagger at /docs)
+python main.py                                          # http://localhost:8006  (Swagger at /docs with DOCS_ENABLED=true)
 ```
 
 **4. Try it**
@@ -138,7 +138,7 @@ copy .env.example .env            # Windows  (cp on Linux/macOS)
 ## Running
 
 ```bash
-python main.py          # QA service on http://localhost:8006  (docs at /docs)
+python main.py          # QA service on http://localhost:8006  (docs at /docs with DOCS_ENABLED=true)
 ```
 * The first evaluation loads Laya, which takes about a minute on CPU. After that each Laya check takes about 1 s on CPU.
 * Evaluations run one at a time.

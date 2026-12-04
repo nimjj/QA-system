@@ -64,3 +64,15 @@ class Guards(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(web_app is None, "web app cannot be imported here")
+class ApiDocsOff(unittest.TestCase):
+    """/docs, /redoc and /openapi.json list every endpoint: served only with DOCS_ENABLED=true."""
+
+    def test_docs_are_off_by_default(self):
+        if os.getenv("DOCS_ENABLED", "").lower() == "true":
+            self.skipTest("DOCS_ENABLED=true in this environment")
+        client = TestClient(web_app.app)
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            self.assertEqual(client.get(path).status_code, 404, path)
