@@ -1,4 +1,6 @@
 fastapi
+# fastapi needs opentelemetry-api>=1.44 but breaks on 1.46 (get_logger() TypeError on every request): pinned.
+opentelemetry-api==1.45.2
 uvicorn
 pydantic
 python-dotenv

@@ -30,7 +30,11 @@ from pydantic import BaseModel, field_validator
 from src.api.logger import logger
 from src.services.dynamic_evaluator import evaluate_interaction
 
-app = FastAPI(title="Stateless QA Service API")
+# /docs, /redoc and /openapi.json map every endpoint: served only when DOCS_ENABLED=true (local/dev).
+_DOCS_OFF = {} if os.getenv("DOCS_ENABLED", "false").strip().lower() == "true" else {
+    "docs_url": None, "redoc_url": None, "openapi_url": None}
+
+app = FastAPI(title="Stateless QA Service API", **_DOCS_OFF)
 
 # CORS_ORIGINS="https://a.example,https://b.example" restricts browsers to those sites; unset keeps the old "any origin" behaviour (no cookies)
 _ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()] or ["*"]

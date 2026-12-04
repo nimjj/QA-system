@@ -1,6 +1,8 @@
 # Exact versions of the tested v3 setup (Python 3.14), used by Dockerfile.v3.
 # torch is installed separately there, from the CPU wheel index (torch==2.14.1).
 fastapi==0.150.0
+# fastapi needs opentelemetry-api>=1.44 but breaks on 1.46 (get_logger() TypeError on every request): pinned.
+opentelemetry-api==1.45.2
 uvicorn==0.54.0
 starlette==1.9.0
 pydantic==2.14.1
