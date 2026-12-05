@@ -20,7 +20,10 @@ class EvaluateEndpoint(unittest.TestCase):
 
     def setUp(self):
         self.client = TestClient(web_app.app)
+        # No tenant criteria from a database: every test grades against the built-in 11 items, whether or not a
+        # local database with seeded criteria (e.g. the 12th, Auto Fail item) happens to be reachable.
         for p in (mock.patch.dict(os.environ, {"LAYA_FLOW": "v3"}),
+                  mock.patch.object(web_app, "get_active_criteria_for_evaluation", return_value=None),
                   mock.patch.object(web_app, "_model_ready", True),
                   mock.patch.object(pipeline.de, "_laya_verdict", return_value="PASS"),
                   mock.patch.object(pipeline.de, "predict_yes", return_value={"q": 0.9})):
