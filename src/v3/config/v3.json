@@ -1,6 +1,11 @@
 {
-  "version": "v3.0-s1",
-  "brand": "s-net",
+  "version": "v3.0-s2",
+  "branding": {
+    "_note": "CIP-673: works for any tenant. Pass = a greeting phrase followed by a company name in the first 4 agent lines, and a survey word in the last 4. not_a_company: words that can follow a greeting but are not a name.",
+    "greetings": ["thank you for calling", "thanks for calling", "thank you for contacting", "thanks for contacting", "welcome to", "you've reached", "you have reached"],
+    "not_a_company": ["my", "me", "us", "we", "i", "today", "back", "again", "and", "so", "how", "this", "it"],
+    "survey_words": ["survey", "surveys"]
+  },
   "limits": {
     "max_turns": 1500,
     "max_chars_per_turn": 4000,

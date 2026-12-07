@@ -40,30 +40,46 @@ class AutoFail(unittest.TestCase):
 
 
 class Branding(unittest.TestCase):
-    def run_b(self, first, last="Thank you for choosing S-Net, goodbye."):
+    SURVEY = "Please stay on the line for a short survey. Goodbye."
+
+    def result(self, first, last=SURVEY):
         lines = [("Agent", first, 0), ("Customer", "My internet is down", 10, -20.0), ("Agent", "Let me check", 20),
                  ("Customer", "ok", 40, -10.0), ("Agent", "Fixed", 60), ("Customer", "thanks", 70, 10.0), ("Agent", "Great", 80),
                  ("Agent", "Anything else", 90), ("Customer", "No", 95, 5.0), ("Agent", last, 100)]
-        return rules.evaluate_branding(call(*lines))["rating"]
+        return rules.evaluate_branding(call(*lines))
 
-    def test_asr_variants_pass(self):
-        for g in ("Thank you for calling S-Net, my name is Sam", "thank you for calling, S-Net", "Thank you for calling S net",
-                  "Thank you for calling Snet", "Thank you for calling s dash net", "THANK YOU FOR CALLING S‑NET"):
+    def run_b(self, first, last=SURVEY):
+        return self.result(first, last)["rating"]
+
+    def test_any_company_name_passes(self):                               # CIP-673: not tied to S-Net any more
+        for g in ("Thank you for calling S-Net, my name is Sam", "Thank you for calling Coeo, this is Priya", "thanks for calling Acme",
+                  "Welcome to Coeo support", "You've reached Adept Tech", "thank you for contacting the Coeo help desk",
+                  "THANK YOU FOR CALLING S‑NET", "thank you for calling, S-Net"):
             self.assertEqual(self.run_b(g), "PASS", g)
 
-    def test_script_still_required(self):
-        self.assertEqual(self.run_b("Thanks for calling S-Net"), "FAIL")
-        self.assertEqual(self.run_b("Hello, how can I help"), "FAIL")
-        self.assertEqual(self.run_b("Thank you for calling S-Net", last="Bye now"), "FAIL")
+    def test_a_greeting_without_a_company_name_fails(self):
+        for g in ("Thank you for calling, my name is Sam", "Thanks for calling us today", "Thank you for calling", "Hello, how can I help"):
+            self.assertEqual(self.run_b(g), "FAIL", g)
+
+    def test_survey_offer_is_required_at_the_end(self):
+        for last in ("You'll now be transferred to a quick survey", "Please stay on for our customer satisfaction survey"):
+            self.assertEqual(self.run_b("Thank you for calling Coeo", last=last), "PASS", last)
+        for last in ("Thank you for choosing S-Net, goodbye.", "Bye now"):
+            self.assertEqual(self.run_b("Thank you for calling Coeo", last=last), "FAIL", last)
+
+    def test_coaching_names_what_was_missed(self):
+        r = self.result("Hello, how can I help", last="Bye now")
+        self.assertEqual(r["coaching"], "Agent missed the company introduction at the start and the survey offer at the end.")
+        self.assertEqual(self.result("Thank you for calling Coeo", last="Bye now")["coaching"], "Agent missed the survey offer at the end.")
 
     def test_ivr_line_does_not_use_up_a_slot(self):
         c = call(("IVR", "Welcome. Your call may be recorded.", 0), ("Bot", "Please hold while we connect you", 4),
-                 ("Agent", "Hi.", 10), ("Agent", "Hello again", 12), ("Agent", "Thank you for calling S-Net", 14),
-                 ("Customer", "hi", 20, 0.5), ("Agent", "Thank you for choosing S-Net", 40))
+                 ("Agent", "Hi.", 10), ("Agent", "Hello again", 12), ("Agent", "Thank you for calling Coeo", 14),
+                 ("Customer", "hi", 20, 0.5), ("Agent", "I'll transfer you to the survey now", 40))
         self.assertEqual(rules.evaluate_branding(c)["rating"], "PASS")
 
-    def test_one_line_cannot_serve_as_both_greeting_and_closing(self):
-        c = call(("Agent", "Thank you for calling S-Net and thank you for choosing S-Net", 0), ("Customer", "ok", 10, 0.5))
+    def test_one_line_cannot_serve_as_both_greeting_and_survey(self):
+        c = call(("Agent", "Thank you for calling Coeo, stay on for a survey after", 0), ("Customer", "ok", 10, 0.5))
         self.assertEqual(rules.evaluate_branding(c)["rating"], "FAIL")
 
 

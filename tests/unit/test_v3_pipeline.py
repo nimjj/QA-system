@@ -30,7 +30,7 @@ CALL = [
     {"speaker": "Customer", "text": "Red", "start_time_sec": 38, "sentiment_score": -15},
     {"speaker": "Agent", "text": "I have reset it, is it working now", "start_time_sec": 50},
     {"speaker": "Customer", "text": "Yes thanks", "start_time_sec": 60, "sentiment_score": 20},
-    {"speaker": "Agent", "text": "Thank you for choosing S-Net, goodbye", "start_time_sec": 70},
+    {"speaker": "Agent", "text": "Thank you for choosing S-Net, please stay on for a short survey", "start_time_sec": 70},
 ]
 
 
