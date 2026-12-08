@@ -58,7 +58,11 @@ class Branding(unittest.TestCase):
             self.assertEqual(self.run_b(g), "PASS", g)
 
     def test_a_greeting_without_a_company_name_fails(self):
-        for g in ("Thank you for calling, my name is Sam", "Thanks for calling us today", "Thank you for calling", "Hello, how can I help"):
+        for g in ("Thank you for calling, my name is Sam", "Thanks for calling us today", "Thank you for calling", "Hello, how can I help",
+                  # the usual openers that carry no company name
+                  "Thank you for calling, what can I do for you?", "Thank you for calling, please hold", "Thanks for calling, can I get your name?",
+                  "Thank you for calling, hello", "Welcome to the team", "Thank you for calling, you're through to support",
+                  "Thank you for calling, all our agents are busy", "You have reached the wrong department", "Thank you for calling customer service"):
             self.assertEqual(self.run_b(g), "FAIL", g)
 
     def test_survey_offer_is_required_at_the_end(self):

@@ -1,9 +1,9 @@
 {
   "version": "v3.0-s2",
   "branding": {
-    "_note": "CIP-673: works for any tenant. Pass = a greeting phrase followed by a company name in the first 4 agent lines, and a survey word in the last 4. not_a_company: words that can follow a greeting but are not a name.",
+    "_note": "CIP-673: works for any tenant. Pass = a greeting phrase followed by a company name in the first 4 agent lines, and a survey word in the last 4. not_a_company: words that can follow a greeting but are not a company ('thank you for calling, what can I do', 'welcome to the team'); a greeting followed only by these fails.",
     "greetings": ["thank you for calling", "thanks for calling", "thank you for contacting", "thanks for contacting", "welcome to", "you've reached", "you have reached"],
-    "not_a_company": ["my", "me", "us", "we", "i", "today", "back", "again", "and", "so", "how", "this", "it"],
+    "not_a_company": ["the", "my", "me", "us", "we", "i", "today", "back", "again", "and", "so", "how", "this", "it", "what", "who", "where", "when", "why", "which", "can", "could", "may", "please", "hello", "hi", "hey", "yes", "yeah", "ok", "okay", "now", "well", "you", "your", "our", "all", "a", "an", "there", "everyone", "sir", "madam", "ma", "in", "on", "at", "for", "to", "with", "is", "about", "while", "team", "call", "line", "queue", "support", "service", "customer", "customers", "help", "helpdesk", "department", "wrong"],
     "survey_words": ["survey", "surveys"]
   },
   "limits": {
