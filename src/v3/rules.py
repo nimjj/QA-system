@@ -27,27 +27,27 @@ def _fold(s: str) -> str:
 
 
 # ---------------------------------------------------------------- branding
-def _brand_regex(brand: str) -> str:
-    """"s-net" -> matches "s net", "snet", "s-net", "s dash net", "s  net" after folding."""
-    parts = [re.escape(p) for p in re.split(r"[^a-z0-9]+", brand.lower()) if p]
-    return r"\s*(?:dash\s*)?".join(parts)
+def _phrases(words: List[str]) -> str:
+    """Config phrases -> one regex alternative, matched on folded text ("you've reached" folds to "you ve reached")."""
+    return "|".join(re.escape(_fold(w)) for w in words)
 
 
-def evaluate_branding(call: NCall, brand: Optional[str] = None) -> Dict:
-    """Greeting 'thank you for calling <brand>' in the first 4 agent lines and 'thank you for choosing <brand>' in the last 4,
-    on two different lines. IVR/bot lines do not use up the first slots (they are not agent turns here)."""
-    brand = brand or load_config()["brand"]
-    b = _brand_regex(brand)
-    greet = re.compile(rf"\bthank you for calling,?\s*{b}\b")
-    close = re.compile(rf"\bthank you for choosing,?\s*{b}\b")
+def evaluate_branding(call: NCall) -> Dict:
+    """CIP-673, any tenant: the agent introduces a company in the first 4 agent lines ('thank you for calling <name>',
+    'welcome to <name>', ...) and mentions the survey in the last 4, on two different lines. The company is not named in
+    the code, so any tenant passes with its own name. IVR/bot lines do not use up the first slots (they are not agent turns)."""
+    cfg = load_config()["branding"]
+    not_a_name = _phrases(cfg["not_a_company"])
+    greet = re.compile(rf"\b(?:{_phrases(cfg['greetings'])}) (?:the )?(?!(?:{not_a_name})\b)[a-z0-9]")
+    survey = re.compile(rf"\b(?:{_phrases(cfg['survey_words'])})\b")
     agent = call.role_turns("agent")
     if not agent:
         return _rating(SOFT, "Branding and Survey Check", False, "No agent lines found in the transcript.")
     g = next((t.index for t in agent[:4] if greet.search(_fold(t.text))), None)
-    c = next((t.index for t in agent[-4:] if close.search(_fold(t.text)) and t.index != g), None)
-    missed = [m for m, v in (("Greeting", g), ("Closing", c)) if v is None]
-    return _rating(SOFT, "Branding and Survey Check", not missed, f"Agent missed the required script for: {', '.join(missed)}",
-                   [i for i in (g, c) if i is not None])
+    s = next((t.index for t in agent[-4:] if survey.search(_fold(t.text)) and t.index != g), None)
+    missed = [m for m, v in (("company introduction at the start", g), ("survey offer at the end", s)) if v is None]
+    return _rating(SOFT, "Branding and Survey Check", not missed, f"Agent missed the {' and the '.join(missed)}.",
+                   [i for i in (g, s) if i is not None])
 
 
 # ---------------------------------------------------------------- dead air and holds
